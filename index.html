@@ -17711,6 +17711,459 @@ function initWebSocket() {
          }
       });   
     })();
+
+    // ============================================
+// 👨‍💻 DEVELOPER API — JS funcional
+// ============================================
+(function() {
+    'use strict';
+
+    const API_BASE = 'https://bradicoin-api.onrender.com';
+
+    // ============================================
+    // HELPERS
+    // ============================================
+    function showToast(msg, type = 'info') {
+        const colors = {
+            info:    { bg: '#000', border: '#00ccff', color: '#00ccff' },
+            success: { bg: '#000', border: '#00ff66', color: '#00ff66' },
+            error:   { bg: '#000', border: '#ff6464', color: '#ff6464' },
+            warn:    { bg: '#000', border: '#ffc800', color: '#ffc800' }
+        };
+        const c = colors[type] || colors.info;
+        const t = document.createElement('div');
+        t.style.cssText = `
+            position:fixed;bottom:30px;right:30px;
+            background:${c.bg};border:1px solid ${c.border};color:${c.color};
+            padding:14px 20px;border-radius:8px;
+            font-family:'Orbitron',monospace;font-size:12px;
+            z-index:99999;max-width:340px;
+            box-shadow:0 0 25px ${c.border}66;
+        `;
+        t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 3500);
+    }
+
+    function setLoading(btn, isLoading, originalText = null) {
+        if (!btn) return;
+        if (isLoading) {
+            btn.dataset.originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '⏳ Loading...';
+            btn.style.opacity = '0.7';
+        } else {
+            btn.disabled = false;
+            btn.textContent = originalText || btn.dataset.originalText || btn.textContent;
+            btn.style.opacity = '1';
+        }
+    }
+
+    window.copyToClipboard = function(text) {
+        if (!text) return;
+        navigator.clipboard.writeText(text)
+            .then(() => showToast('✅ Copiado!', 'success'))
+            .catch(() => showToast('❌ Falha ao copiar', 'error'));
+    };
+
+    // ============================================
+    // 1. REGISTRAR APP
+    // ============================================
+    window.registerDeveloperApp = async function() {
+        const btn = document.getElementById('devRegisterBtn');
+        const name = (document.getElementById('devAppName')?.value || '').trim();
+        const email = (document.getElementById('devEmail')?.value || '').trim();
+        const webhookUrl = (document.getElementById('devWebhook')?.value || '').trim();
+
+        // Validações
+        if (name.length < 3) {
+            showToast('⚠️ Nome precisa ter 3+ caracteres', 'warn');
+            return;
+        }
+        if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+            showToast('⚠️ Email inválido', 'warn');
+            return;
+        }
+        if (webhookUrl && !/^https?:\/\//i.test(webhookUrl)) {
+            showToast('⚠️ Webhook deve começar com http:// ou https://', 'warn');
+            return;
+        }
+
+        setLoading(btn, true);
+
+        try {
+            const res = await fetch(`${API_BASE}/api/v1/apps`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, email: email || undefined, webhookUrl: webhookUrl || undefined })
+            });
+
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                throw new Error(json.error || `HTTP ${res.status}`);
+            }
+
+            const app = json.data;
+
+            // Preenche a div de resultado
+            const resultEl = document.getElementById('apiKeysResult');
+            const emptyEl = document.getElementById('apiKeysEmptyState');
+
+            document.getElementById('apiKeyDisplay').textContent = app.apiKey;
+            document.getElementById('apiSecretDisplay').textContent = app.apiSecret;
+
+            // Mostra App ID
+            const appIdRow = document.getElementById('apiAppIdRow');
+            const appIdDisplay = document.getElementById('apiAppIdDisplay');
+            if (appIdRow && appIdDisplay) {
+                appIdDisplay.textContent = app.appId || '';
+                appIdRow.style.display = 'block';
+            }
+
+            // Mostra webhookSecret se existir
+            if (app.webhookSecret) {
+                let wsRow = document.getElementById('webhookSecretRow');
+                if (!wsRow) {
+                    wsRow = document.createElement('div');
+                    wsRow.id = 'webhookSecretRow';
+                    wsRow.style.margin = '10px 0 4px 0';
+                    wsRow.innerHTML = `
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:#00ff66;font-size:12px;">Webhook Secret:</span>
+                            <button onclick="copyToClipboard(document.getElementById('webhookSecretDisplay').textContent)" style="background:transparent;border:1px solid #00ccff;color:#00ccff;padding:1px 8px;border-radius:4px;cursor:pointer;font-size:9px;">📋</button>
+                        </div>
+                        <code id="webhookSecretDisplay" style="color:#c864ff;"></code>
+                    `;
+                    document.getElementById('apiSecretDisplay').parentElement.appendChild(wsRow);
+                }
+                document.getElementById('webhookSecretDisplay').textContent = app.webhookSecret;
+            }
+
+            // Aviso importante
+            const warning = document.createElement('div');
+            warning.style.cssText = 'margin-top:12px;padding:8px;background:rgba(255,200,0,0.1);border-left:3px solid #ffc800;border-radius:4px;font-size:10px;color:#ffc800;';
+            warning.textContent = '⚠️ O API Secret e Webhook Secret só aparecem UMA vez. Guarde agora!';
+            if (!document.getElementById('secretWarning')) {
+                warning.id = 'secretWarning';
+                document.getElementById('apiSecretDisplay').parentElement.appendChild(warning);
+            }
+
+            if (emptyEl) emptyEl.style.display = 'none';
+            if (resultEl) {
+                resultEl.classList.add('show');
+                resultEl.style.display = 'block';
+            }
+
+            // Guarda temporariamente pra "Copy Keys" / "Download .env"
+            window.__lastApiKeys = {
+                appId: app.appId,
+                name: app.name,
+                apiKey: app.apiKey,
+                apiSecret: app.apiSecret,
+                webhookSecret: app.webhookSecret,
+                createdAt: app.createdAt
+            };
+
+            showToast('✅ App registrado com sucesso!', 'success');
+
+        } catch (err) {
+            console.error('registerDeveloperApp:', err);
+            showToast(`❌ Erro: ${err.message}`, 'error');
+        } finally {
+            setLoading(btn, false);
+        }
+    };
+
+    // ============================================
+    // 2. LISTAR APPS
+    // ============================================
+    window.viewMyApps = async function() {
+        const email = (document.getElementById('devEmail')?.value || '').trim();
+        const resultEl = document.getElementById('apiKeysResult');
+        const emptyEl = document.getElementById('apiKeysEmptyState');
+
+        try {
+            const qs = email ? `?email=${encodeURIComponent(email)}` : '';
+            const res = await fetch(`${API_BASE}/api/v1/apps${qs}`);
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                throw new Error(json.error || `HTTP ${res.status}`);
+            }
+
+            const apps = json.data || [];
+
+            if (apps.length === 0) {
+                showToast('ℹ️ Nenhum app encontrado', 'info');
+                return;
+            }
+
+            // Monta lista
+            const list = apps.map(a => `
+                <div style="background:rgba(0,0,0,0.6);border:1px solid magenta;border-radius:8px;padding:12px;margin-bottom:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div style="color:magenta;font-weight:bold;font-size:13px;">${escapeHtml(a.name)}</div>
+                        <div style="font-size:10px;color:${a.status === 'active' ? '#00ff66' : '#ff6464'};">
+                            ${a.status === 'active' ? '● ativo' : '● revogado'}
+                        </div>
+                    </div>
+                    <div style="font-size:10px;color:#00ccff;font-family:monospace;margin-top:6px;word-break:break-all;">
+                        ${escapeHtml(a.apiKey)}
+                    </div>
+                    ${a.email ? `<div style="font-size:10px;color:#888;margin-top:2px;">${escapeHtml(a.email)}</div>` : ''}
+                    ${a.webhookUrl ? `<div style="font-size:10px;color:#c864ff;margin-top:2px;">webhook: ${escapeHtml(a.webhookUrl)}</div>` : ''}
+                    <div style="font-size:9px;color:#555;margin-top:4px;">
+                        ${new Date(a.createdAt).toLocaleString('pt-BR')}
+                    </div>
+                </div>
+            `).join('');
+
+            // Coloca na div de resultado
+            const resultContent = `
+                <div style="margin-bottom:12px;font-size:12px;color:#00ff66;font-weight:bold;">
+                    📂 ${apps.length} app(s) encontrado(s)
+                </div>
+                <div style="max-height:400px;overflow-y:auto;">
+                    ${list}
+                </div>
+            `;
+
+            if (resultEl) {
+                resultEl.innerHTML = resultContent;
+                resultEl.classList.add('show');
+                resultEl.style.display = 'block';
+            }
+            if (emptyEl) emptyEl.style.display = 'none';
+
+        } catch (err) {
+            console.error('viewMyApps:', err);
+            showToast(`❌ Erro: ${err.message}`, 'error');
+        }
+    };
+
+    // ============================================
+    // 3. TESTAR UM ENDPOINT
+    // ============================================
+    window.testEndpoint = async function(btn) {
+        const row = btn.closest('.endpoint-row');
+        if (!row) return;
+
+        const endpoint = row.dataset.endpoint;
+        const method = row.dataset.method || 'GET';
+        const resultEl = document.getElementById('endpointTestResult');
+
+        row.classList.add('testing');
+        btn.disabled = true;
+        btn.textContent = '⏳';
+
+        const t0 = Date.now();
+
+        try {
+            const res = await fetch(`${API_BASE}${endpoint}`, { method });
+            const ms = Date.now() - t0;
+            const text = await res.text();
+            let data;
+            try { data = JSON.parse(text); } catch (_) { data = { raw: text }; }
+
+            const statusColor = res.ok ? '#00ff66' : '#ff6464';
+            row.classList.remove('testing', 'ok', 'fail');
+            row.classList.add(res.ok ? 'ok' : 'fail');
+
+            const valueEl = row.querySelector('.metric-value');
+            if (valueEl) {
+                valueEl.style.color = statusColor;
+                valueEl.title = `${res.status} em ${ms}ms`;
+            }
+
+            if (resultEl) {
+                resultEl.style.display = 'block';
+                resultEl.innerHTML = `
+                    <div style="color:${statusColor};font-weight:bold;margin-bottom:6px;">
+                        ${method} ${endpoint} → ${res.status} (${ms}ms)
+                    </div>
+                    <pre style="margin:0;color:#888;font-size:9px;white-space:pre-wrap;word-break:break-all;">${escapeHtml(JSON.stringify(data, null, 2)).slice(0, 2000)}</pre>
+                `;
+            }
+
+        } catch (err) {
+            row.classList.remove('testing');
+            row.classList.add('fail');
+            if (resultEl) {
+                resultEl.style.display = 'block';
+                resultEl.innerHTML = `<div style="color:#ff6464;">❌ ${escapeHtml(err.message)}</div>`;
+            }
+            showToast(`❌ ${err.message}`, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Test';
+        }
+    };
+
+    // ============================================
+    // 4. TESTAR TODOS
+    // ============================================
+    window.testAllEndpoints = async function() {
+        const btns = document.querySelectorAll('.endpoint-test-btn');
+        for (const btn of btns) {
+            await window.testEndpoint(btn);
+        }
+        showToast(`✅ ${btns.length} endpoints testados`, 'success');
+    };
+
+    // ============================================
+    // 5. COPIAR COMANDO SDK
+    // ============================================
+    window.copySdkCmd = function(cmd) {
+        window.copyToClipboard(cmd);
+    };
+
+    // ============================================
+    // 6. COPIAR QUICK START
+    // ============================================
+    window.copyQuickStart = function() {
+        const code = document.getElementById('quickStartCode')?.textContent || '';
+        window.copyToClipboard(code.trim());
+    };
+
+    // ============================================
+    // 7. COPIAR TODAS AS KEYS
+    // ============================================
+    window.copyApiKeys = function() {
+        const k = window.__lastApiKeys;
+        if (!k) {
+            showToast('⚠️ Registre um app primeiro', 'warn');
+            return;
+        }
+        const text = [
+            `# Bradicoin Developer API Keys`,
+            `# ${k.name} (${k.appId})`,
+            `BRADICOIN_API_KEY=${k.apiKey}`,
+            `BRADICOIN_API_SECRET=${k.apiSecret}`,
+            k.webhookSecret ? `BRADICOIN_WEBHOOK_SECRET=${k.webhookSecret}` : ''
+        ].filter(Boolean).join('\n');
+        window.copyToClipboard(text);
+    };
+
+    // ============================================
+    // 8. BAIXAR .env
+    // ============================================
+    window.downloadApiKeys = function() {
+        const k = window.__lastApiKeys;
+        if (!k) {
+            showToast('⚠️ Registre um app primeiro', 'warn');
+            return;
+        }
+        const content = [
+            `# Bradicoin Developer API Keys`,
+            `# App: ${k.name}`,
+            `# App ID: ${k.appId}`,
+            `# Criado em: ${k.createdAt}`,
+            ``,
+            `BRADICOIN_API_KEY=${k.apiKey}`,
+            `BRADICOIN_API_SECRET=${k.apiSecret}`,
+            k.webhookSecret ? `BRADICOIN_WEBHOOK_SECRET=${k.webhookSecret}` : '',
+            ``,
+            `# ⚠️ NÃO comite este arquivo no git!`
+        ].filter(Boolean).join('\n');
+
+        const blob = new Blob([content], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `.env.${k.name.replace(/\s+/g, '_').toLowerCase()}`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('⬇️ .env baixado', 'success');
+    };
+
+    // ============================================
+    // 9. QR CODE (usa API pública do Google Charts)
+    // ============================================
+    window.showApiKeyQR = function() {
+        const k = window.__lastApiKeys;
+        if (!k) {
+            showToast('⚠️ Registre um app primeiro', 'warn');
+            return;
+        }
+        const payload = JSON.stringify({ appId: k.appId, apiKey: k.apiKey });
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(payload)}`;
+
+        const modal = document.createElement('div');
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.95);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;';
+        modal.innerHTML = `
+            <div style="background:#000;border:2px solid magenta;border-radius:12px;padding:24px;max-width:400px;text-align:center;">
+                <h3 style="color:magenta;margin-bottom:16px;">📱 QR Code — API Key</h3>
+                <img src="${qrUrl}" alt="QR" style="width:100%;max-width:300px;border-radius:8px;background:#fff;padding:10px;" />
+                <div style="font-size:10px;color:#888;margin-top:12px;word-break:break-all;">${escapeHtml(k.apiKey)}</div>
+                <button onclick="this.closest('div[style*=fixed]').remove()" style="margin-top:16px;background:magenta;color:#fff;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-family:'Orbitron',monospace;">Fechar</button>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    };
+
+    // ============================================
+    // 10. SWAGGER UI
+    // ============================================
+    window.openSwaggerUI = function() {
+        window.open(`${API_BASE}/api/docs`, '_blank', 'noopener');
+    };
+
+    // ============================================
+    // 11. STATUS DA API (verifica /health ao carregar)
+    // ============================================
+    async function checkApiStatus() {
+        const dot = document.getElementById('devApiStatusDot');
+        const text = document.getElementById('devApiStatusText');
+        if (!dot || !text) return;
+
+        try {
+            const t0 = Date.now();
+            const res = await fetch(`${API_BASE}/health`, { method: 'GET' });
+            const ms = Date.now() - t0;
+
+            if (res.ok) {
+                dot.style.background = '#00ff66';
+                dot.style.animation = 'pulse 2s infinite';
+                text.textContent = `✅ Online (${ms}ms)`;
+                text.style.color = '#00ff66';
+            } else {
+                dot.style.background = '#ff6464';
+                dot.style.animation = 'none';
+                text.textContent = `❌ Offline (HTTP ${res.status})`;
+                text.style.color = '#ff6464';
+            }
+        } catch (err) {
+            dot.style.background = '#ff6464';
+            dot.style.animation = 'none';
+            text.textContent = '❌ API fora do ar';
+            text.style.color = '#ff6464';
+        }
+    }
+
+    // ============================================
+    // UTIL
+    // ============================================
+    function escapeHtml(str) {
+        return String(str == null ? '' : str).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    // ============================================
+    // INIT
+    // ============================================
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', checkApiStatus);
+    } else {
+        checkApiStatus();
+    }
+    // Re-checa a cada 60s
+    setInterval(checkApiStatus, 60_000);
+
+    console.log('✅ Developer API JS carregado');
+})();
+
     </script>
 </body>
 </html>
